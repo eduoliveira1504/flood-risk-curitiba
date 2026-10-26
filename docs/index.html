@@ -304,6 +304,8 @@ ul.task-list li input[type="checkbox"] {
   <div class="dash-filtros">
     <label for="filtro-bacia">Bacia</label>
     <select id="filtro-bacia"><option value="-1">Todas</option></select>
+    <label for="filtro-bairro">Bairro</label>
+    <select id="filtro-bairro"><option value="-1">Todos</option></select>
     <button type="button" id="limpar" hidden="">Limpar filtros</button>
   </div>
 </div>
@@ -345,19 +347,23 @@ ul.task-list li input[type="checkbox"] {
     <div class="cartao">
       <h2>Faixas de suscetibilidade <small>clique para marcar uma ou mais</small></h2>
       <div id="faixas"></div>
+      <p class="fonte">Fonte: elaborado pelos autores, com impermeabilidade estimada por U-Net sobre Sentinel-2 (ESA), declividade do Copernicus DEM e drenagem do IPPUC.</p>
     </div>
     <div class="cartao">
       <h2>Bacias hidrográficas <small>% da área em faixa muito alta</small></h2>
       <div id="bacias" class="barras"></div>
+      <p class="fonte">Fonte: elaborado pelos autores; limites das bacias: IPPUC / GeoCuritiba.</p>
     </div>
     <div class="cartao" id="cartao-bairros" hidden="">
       <h2>Bairros mais críticos <small>% da área em faixa muito alta</small></h2>
       <div id="bairros" class="barras barras-2col"></div>
+      <p class="fonte">Fonte: elaborado pelos autores; divisa de bairros: IPPUC / GeoCuritiba.</p>
     </div>
     <div class="cartao cartao-chuva">
       <h2>Chuva hora a hora <small id="chuva-origem"></small></h2>
       <div class="chuva-area"><div id="chuva-grafico" class="chuva-grafico"></div><div id="chuva-dica" class="chuva-dica" hidden=""></div></div>
       <p class="chuva-leitura" id="chuva-leitura">&nbsp;</p>
+      <p class="fonte">Fonte: Open-Meteo (CC-BY 4.0), série horária para o centro de Curitiba.</p>
     </div>
   </div>
 </div>
@@ -415,6 +421,7 @@ const bairros = metricas.grid?.neighbourhoods ?? [];
 // por acaso; fica fora do ranking (mas continua clicável no mapa).
 const MIN_CELULAS_BAIRRO = 12;
 const TOP_BAIRROS = 10;
+const curto = (nome) => (nome === 'Cidade Industrial de Curitiba' ? 'CIC' : nome);
 // As propriedades viajam com nomes curtos; o mapeamento vem do metrics.json.
 const chave = metricas.grid?.properties ?? {
   class_index: 'c', susceptibility: 's', impervious_mean: 'i', slope_mean_deg: 'd',
@@ -518,7 +525,7 @@ const rankingBairros = resumoPor(bairros, chave.neighbourhood_index)
 
 function barras(alvo, linhas) {
   $(alvo).innerHTML = linhas.map((l) => `
-    <button type="button" class="barra${l.ativa ? ' ativa' : ''}" data-chave="${l.chave}" aria-pressed="${l.ativa}">
+    <button type="button" class="barra${l.ativa ? ' ativa' : ''}" data-chave="${l.chave}" aria-pressed="${l.ativa}"${l.titulo ? ` title="${l.titulo}"` : ''}>
       <span class="barra-nome">${l.marca ? `<i style="background:${l.marca}"></i>` : ''}${l.nome}</span>
       <span class="barra-trilho"><span style="width:${Math.max(l.fracao * 100, 0.5)}%;${l.marca ? `background:${l.marca}` : ''}"></span></span>
       <span class="barra-valor">${l.valor}${l.extra ? `<small>${l.extra}</small>` : ''}</span>
@@ -534,7 +541,7 @@ function atualizar() {
   const media = (lista, campo) => (lista.length ? lista.reduce((s, p) => s + (p[campo] ?? 0), 0) / lista.length : NaN);
 
   const imp = numero(100 * media(selecao, chave.impervious_mean), 0);
-  kpi('kpi-imp', `${imp}<small>%</small>`, `${imp}% da área analisada é superfície impermeável`);
+  kpi('kpi-imp', `${imp}<small>%</small>`, 'da área analisada');
 
   kpi('kpi-area', `${numero(total * AREA, 0)}<small> km²</small>`,
     `${total.toLocaleString('pt-BR')} células de ${lado} m`);
@@ -573,8 +580,9 @@ function atualizar() {
     if (escolhido && !lista.includes(escolhido)) lista.push(escolhido);
     const tetoBairro = Math.max(...lista.map((b) => b.fracao), 0.01);
     barras('bairros', lista.map((b) => ({
-      chave: b.indice, nome: `${rankingBairros.indexOf(b) + 1}. ${b.nome}`, ativa: filtro.bairro === b.indice,
-      fracao: b.fracao / tetoBairro, valor: `${numero(100 * b.fracao, 0)}%`,
+      chave: b.indice, ativa: filtro.bairro === b.indice,
+      nome: `${rankingBairros.indexOf(b) + 1}. ${curto(b.nome)}`,
+      titulo: b.nome, fracao: b.fracao / tetoBairro, valor: `${numero(100 * b.fracao, 0)}%`,
     })));
   }
 
@@ -585,6 +593,7 @@ function atualizar() {
     filtro.faixas.size === 0 ? null : `faixas: ${[...filtro.faixas].sort((a, b) => b - a).map((i) => rotulos[i]).join(', ')}`,
   ].filter(Boolean).join(' · ');
   $('filtro-bacia').value = String(filtro.bacia);
+  $('filtro-bairro').value = String(filtro.bairro);
   $('limpar').hidden = !filtrado && filtro.faixas.size === 0;
   camada.setStyle(estilo);
 }
@@ -594,6 +603,13 @@ $('filtro-bacia').innerHTML += ranking
   .map((b) => `<option value="${b.indice}">${b.nome}</option>`).join('');
 $('filtro-bacia').addEventListener('change', (e) => {
   filtro.bacia = Number(e.target.value); atualizar(); enquadrar();
+});
+$('filtro-bairro').innerHTML += bairros
+  .map((nome, indice) => ({ nome, indice }))
+  .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+  .map((b) => `<option value="${b.indice}">${b.nome}</option>`).join('');
+$('filtro-bairro').addEventListener('change', (e) => {
+  filtro.bairro = Number(e.target.value); atualizar(); enquadrar();
 });
 $('bacias').addEventListener('click', (e) => {
   const alvo = e.target.closest('.barra'); if (!alvo) return;

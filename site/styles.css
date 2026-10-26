@@ -557,3 +557,14 @@ body:has(.dash) #quarto-content { padding: 0; }
 @media (max-width: 80rem) { .barras-2col { grid-template-columns: minmax(0, 1fr); } }
 .dash-lateral { display: flex; flex-direction: column; }
 .dash-lateral > .cartao-chuva { flex: 1 1 auto; }
+
+/* Linha de fonte de cada cartão (todo gráfico do painel indica de onde vêm os dados). */
+.dash .fonte {
+  margin: 0.45rem 0 0;
+  font-size: 0.68rem;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+.dash-filtros select { max-width: 13rem; }
+@media (max-width: 48rem) { .dash-filtros { flex-wrap: wrap; } }
+
